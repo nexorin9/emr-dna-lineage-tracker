@@ -1,0 +1,57 @@
+# Environment
+.env
+.venv/
+venv/
+.venv
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+*.so
+*.egg
+*.egg-info/
+dist/
+build/
+*.whl
+
+# Testing
+.pytest_cache/
+.coverage
+coverage/
+.mypy_cache/
+.ruff_cache/
+
+# Node.js
+node_modules/
+dist/
+build/
+
+# Logs and temporary files
+logs/
+tmp/
+temp/
+*.log
+*.tmp
+*.temp
+
+# Round metadata (do not enter project)
+score.json
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+
+# Data outputs (keep sample data)
+data/outputs/
+reports/
+*.pkl
+*.json
+!data/sample_records.json
+!data/copied_records.json
+!data/mixed_records.json

@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>病历DNA血缘树可视化</title>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            min-height: 100vh;
+            color: #eee;
+        }
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        header {
+            text-align: center;
+            padding: 30px 0;
+            border-bottom: 2px solid rgba(255,255,255,0.1);
+            margin-bottom: 30px;
+        }
+        h1 {
+            font-size: 2.5em;
+            color: #00d4ff;
+            text-shadow: 0 0 20px rgba(0,212,255,0.5);
+            margin-bottom: 10px;
+        }
+        .subtitle {
+            color: #888;
+            font-size: 1.1em;
+        }
+        .stats {
+            display: flex;
+            justify-content: center;
+            gap: 40px;
+            margin: 30px 0;
+            flex-wrap: wrap;
+        }
+        .stat-item {
+            background: rgba(255,255,255,0.05);
+            border-radius: 12px;
+            padding: 20px 30px;
+            text-align: center;
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+        .stat-value {
+            font-size: 2.5em;
+            font-weight: bold;
+            color: #00d4ff;
+        }
+        .stat-label {
+            color: #888;
+            margin-top: 5px;
+        }
+        #graph {
+            background: rgba(0,0,0,0.3);
+            border-radius: 12px;
+            border: 1px solid rgba(255,255,255,0.1);
+            margin-top: 30px;
+        }
+        .node {
+            cursor: pointer;
+        }
+        .node circle {
+            stroke: #fff;
+            stroke-width: 2px;
+            transition: all 0.3s;
+        }
+        .node:hover circle {
+            stroke: #00d4ff;
+            stroke-width: 3px;
+            filter: drop-shadow(0 0 10px rgba(0,212,255,0.8));
+        }
+        .node text {
+            font-size: 12px;
+            fill: #fff;
+            text-shadow: 0 0 5px rgba(0,0,0,0.8);
+        }
+        .link {
+            stroke: rgba(255,255,255,0.3);
+            stroke-width: 2px;
+            fill: none;
+        }
+        .link.high-similarity {
+            stroke: #ff6b6b;
+            stroke-width: 3px;
+        }
+        .tooltip {
+            position: absolute;
+            background: rgba(0,0,0,0.9);
+            border: 1px solid rgba(255,255,255,0.2);
+            border-radius: 8px;
+            padding: 15px;
+            max-width: 400px;
+            font-size: 14px;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.3s;
+            z-index: 1000;
+        }
+        .tooltip.visible {
+            opacity: 1;
+        }
+        .tooltip h4 {
+            color: #00d4ff;
+            margin-bottom: 10px;
+            font-size: 16px;
+        }
+        .tooltip p {
+            margin: 5px 0;
+            color: #ccc;
+        }
+        .tooltip .similarity {
+            color: #ff6b6b;
+            font-weight: bold;
+        }
+        .legend {
+            margin-top: 20px;
+            padding: 15px;
+            background: rgba(255,255,255,0.05);
+            border-radius: 8px;
+            display: flex;
+            gap: 30px;
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .legend-color {
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+        }
+        .legend-color.root { background: #ffd93d; }
+        .legend-color.normal { background: #6bcb77; }
+        .legend-color.suspicious { background: #ff6b6b; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🧬 病历DNA血缘树可视化</h1>
+            <p class="subtitle">EMR DNA Lineage Tracker - Interactive Visualization</p>
+        </header>
+
+        <div class="stats">
+            <div class="stat-item">
+                <div class="stat-value" id="num-nodes">-</div>
+                <div class="stat-label">病历总数</div>
+            </div>
+            <div class="stat-item">
+                <div class="stat-value" id="num-families">-</div>
+                <div class="stat-label">家族数量</div>
+            </div>
+            <div class="stat-item">
+                <div class="stat-value" id="max-depth">-</div>
+                <div class="stat-label">最大深度</div>
+            </div>
+            <div class="stat-item">
+                <div class="stat-value" id="max-generation">-</div>
+                <div class="stat-label">最大代数</div>
+            </div>
+        </div>
+
+        <div id="graph"></div>
+
+        <div class="legend">
+            <div class="legend-item">
+                <div class="legend-color root"></div>
+                <span>祖先节点 (Root)</span>
+            </div>
+            <div class="legend-item">
+                <div class="legend-color normal"></div>
+                <span>普通节点</span>
+            </div>
+            <div class="legend-item">
+                <div class="legend-color suspicious"></div>
+                <span>高度相似 (≥95%)</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="tooltip" id="tooltip"></div>
+
+    <script>
+        // 血缘树数据（将由外部注入）
+        const treeData = TREE_DATA_PLACEHOLDER;
+
+        // 更新统计信息
+        document.getElementById('num-nodes').textContent = treeData.num_nodes || 0;
+        document.getElementById('num-families').textContent = treeData.num_families || 0;
+        document.getElementById('max-depth').textContent = treeData.max_depth || 0;
+        document.getElementById('max-generation').textContent = treeData.max_generation || 0;
+
+        // 转换为 D3 力导向图格式
+        const nodes = Object.entries(treeData.nodes).map(([id, node]) => ({
+            id: id,
+            ...node
+        }));
+
+        const links = [];
+        for (const [id, node] of Object.entries(treeData.nodes)) {
+            if (node.parent) {
+                links.push({
+                    source: node.parent,
+                    target: id,
+                    similarity: node.similarity_score
+                });
+            }
+            if (node.children) {
+                for (const childId of node.children) {
+                    if (!links.find(l => l.source === id && l.target === childId)) {
+                        links.push({
+                            source: id,
+                            target: childId,
+                            similarity: treeData.nodes[childId]?.similarity_score || 0
+                        });
+                    }
+                }
+            }
+        }
+
+        // 画布尺寸
+        const width = document.getElementById('graph').clientWidth || 1200;
+        const height = 600;
+
+        // 创建 SVG
+        const svg = d3.select('#graph')
+            .append('svg')
+            .attr('width', width)
+            .attr('height', height)
+            .call(d3.zoom().on('zoom', (event) => {
+                g.attr('transform', event.transform);
+            }));
+
+        const g = svg.append('g');
+
+        // 力导向模拟
+        const simulation = d3.forceSimulation(nodes)
+            .force('link', d3.forceLink(links).id(d => d.id).distance(150))
+            .force('charge', d3.forceManyBody().strength(-500))
+            .force('center', d3.forceCenter(width / 2, height / 2))
+            .force('collision', d3.forceCollide().radius(60));
+
+        // 绘制连线
+        const link = g.selectAll('.link')
+            .data(links)
+            .enter()
+            .append('line')
+            .attr('class', d => d.similarity >= 0.95 ? 'link high-similarity' : 'link')
+            .attr('stroke-opacity', d => 0.3 + d.similarity * 0.4);
+
+        // 绘制节点
+        const node = g.selectAll('.node')
+            .data(nodes)
+            .enter()
+            .append('g')
+            .attr('class', 'node')
+            .call(d3.drag()
+                .on('start', dragstarted)
+                .on('drag', dragged)
+                .on('end', dragended));
+
+        // 节点圆圈
+        node.append('circle')
+            .attr('r', d => d.parent === null ? 25 : 18)
+            .attr('fill', d => {
+                if (d.parent === null) return '#ffd93d'; // 根节点 - 黄色
+                if (d.similarity_score >= 0.95) return '#ff6b6b'; // 高度相似 - 红色
+                return '#6bcb77'; // 普通 - 绿色
+            })
+            .attr('opacity', 0.9);
+
+        // 节点标签
+        node.append('text')
+            .attr('dy', 4)
+            .attr('text-anchor', 'middle')
+            .text(d => d.id.length > 12 ? d.id.substring(0, 10) + '...' : d.id)
+            .style('font-size', d => d.parent === null ? '14px' : '11px');
+
+        // 工具提示
+        const tooltip = d3.select('#tooltip');
+
+        node.on('mouseover', (event, d) => {
+            const rect = event.target.getBoundingClientRect();
+            tooltip
+                .style('left', (rect.right + 10) + 'px')
+                .style('top', (rect.top - 10) + 'px')
+                .classed('visible', true)
+                .html(`
+                    <h4>${d.id}</h4>
+                    <p><strong>代数:</strong> 第 ${d.generation} 代</p>
+                    <p><strong>深度:</strong> ${d.depth}</p>
+                    ${d.parent ? `<p><strong>父节点:</strong> ${d.parent}</p>` : ''}
+                    ${d.parent ? `<p class="similarity"><strong>相似度:</strong> ${(d.similarity_score * 100).toFixed(1)}%</p>` : ''}
+                    <p><strong>子节点数:</strong> ${d.children ? d.children.length : 0}</p>
+                    ${d.text ? `<p><strong>文本预览:</strong> ${d.text.substring(0, 100)}...</p>` : ''}
+                `);
+        }).on('mouseout', () => {
+            tooltip.classed('visible', false);
+        });
+
+        // 更新位置
+        simulation.on('tick', () => {
+            link
+                .attr('x1', d => d.source.x)
+                .attr('y1', d => d.source.y)
+                .attr('x2', d => d.target.x)
+                .attr('y2', d => d.target.y);
+
+            node.attr('transform', d => `translate(${d.x},${d.y})`);
+        });
+
+        // 拖拽函数
+        function dragstarted(event, d) {
+            if (!event.active) simulation.alphaTarget(0.3).restart();
+            d.fx = d.x;
+            d.fy = d.y;
+        }
+
+        function dragged(event, d) {
+            d.fx = event.x;
+            d.fy = event.y;
+        }
+
+        function dragended(event, d) {
+            if (!event.active) simulation.alphaTarget(0);
+            d.fx = null;
+            d.fy = null;
+        }
+    </script>
+</body>
+</html>

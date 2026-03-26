@@ -1,0 +1,49 @@
+# 病历DNA血缘追踪器 - 默认配置
+
+# 相似度阈值 (0-1)
+threshold: 0.8
+
+# 向量化方法 (tfidf, sentence-bert)
+vectorizer: tfidf
+
+# 相似度计算方法 (cosine, euclidean, jaccard)
+similarity: cosine
+
+# 家族树构建方法 (greedy, hierarchical, mst)
+tree_builder: greedy
+
+# 血缘分析迭代方法
+method: greedy
+
+# 报告格式 (json, html, text, all)
+report_format: all
+
+# 输出目录
+output_dir: reports
+
+# 数据目录
+data_dir: data
+
+# 日志级别 (error, warn, info, debug)
+log_level: info
+
+# 向量化批处理大小
+vectorizer_batch_size: 100
+
+# 相似度计算批处理大小
+similarity_batch_size: 1000
+
+# 最小相似度阈值（用于异常检测）
+min_similarity_for_copy: 0.95
+
+# 最大血缘深度
+max_lineage_depth: 10
+
+# 启用并行计算
+parallel: false
+
+# Python 可执行文件路径
+python_path: python
+
+# 默认语言 (zh, en)
+language: zh
